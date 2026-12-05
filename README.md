@@ -8,7 +8,7 @@ Built for the Concordium Trusted Agents Hackathon. **Testnet only.** There is no
 
 ## The agent in this repository
 
-I run [UNITARES](https://github.com/cirwel/unitares), an open-source (Apache-2.0) server that gives long-running agents a persistent identity and stores their check-ins. One of the agents on my deployment was Watcher, a review agent that scanned code changes and tracked its findings. It was retired on 24 November 2026. Its checkpoint record, which Countersign commits to, starts on 2 November; the committed trail and anchors listed below cover records `1..1808`, through 20 November.
+I run [UNITARES](https://github.com/cirwel/unitares), an open-source (Apache-2.0) server that gives long-running agents a persistent identity and stores their check-ins. One of the agents on my deployment was Watcher, a review agent that scanned code changes and tracked its findings. It was retired on 24 November 2026. Its checkpoint record, which Countersign commits to, runs from 2 November to its last check-in on 24 November: records `1..2555`. The committed trail covers all of them, and so does the latest anchor below.
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ Anchors so far:
 | 1..1619 | [`bc267531…`](https://ccdexplorer.io/testnet/transaction/bc267531b36609a919caa84234a8741cab31c658a28f258ebe211c5b9e69d281) |
 | 1..1621 | [`08d82155…`](https://ccdexplorer.io/testnet/transaction/08d8215581c60910597b30313ca076333d1f06e92791ff12c661a1be41e93fb6) |
 | 1..1808 | [`e1a8cae4…`](https://ccdexplorer.io/testnet/transaction/e1a8cae4c7eab23ce6f1836245eff38b319257972c77755aa54031b0bb45b9f8) |
+| 1..2555 (full record, written 5 December after retirement) | [`7e85eab5…`](https://ccdexplorer.io/testnet/transaction/7e85eab53731392cbfea15755df5057281c5265c967ae20fd7ab60c151fee83c) |
 
 The registry entry's `countersign.anchor` metadata always names the latest one, and each anchor names the one before it. Later anchors are not listed here; `verify` finds them.
 
@@ -97,7 +98,7 @@ node src/cli.mjs witness --witness-keyfile /path/to/witness-key.json --ledger /p
 ## What this proves, and what it does not
 
 - A passing check proves that the trail file is byte-for-byte the record that was committed at each anchor's block time, by the account that owns the registry entry or its active `countersign.witness` at that point in the entry's metadata timeline.
-- It does not prove the record was true or complete before it was first anchored. I operate both the UNITARES server and the registry entry. The first anchor here was written after the fact, over records going back to 2 November.
+- It does not prove the record was true or complete before it was first anchored. I operate both the UNITARES server and the registry entry. The first anchor here was written after the fact, over records going back to 2 November, and records `1809..2555` were first anchored on 5 December, after Watcher's retirement.
 - The badge check proves registration, active status and card integrity (`SHA-256` and `concordium-badge/v1` binding). It is not an endorsement of the agent and involves no review of its behaviour.
 - The account that owns this entry was created with the testnet identity provider's placeholder identity. Nothing here links the agent to a real, identified owner.
 - The canonical format is defined by this project, not by UNITARES. The exporter reads the server's `core.checkpoints` table; the server's own checkpoint digests are keyed and cannot be checked by outsiders, which is why Countersign defines its own.
