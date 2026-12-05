@@ -16,4 +16,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Verify the published trail against testnet
-        run: node src/cli.mjs verify --badge JyP9UYjHZ84JsGq5rAC2F --trail trail/watcher.jsonl
+        # The public testnet node rate-limits shared runner IPs (HTTP 429); a real
+        # mismatch fails all three attempts, a rate limit usually clears in a minute.
+        run: |
+          for i in 1 2 3; do
+            node src/cli.mjs verify --badge JyP9UYjHZ84JsGq5rAC2F --trail trail/watcher.jsonl && exit 0
+            echo "verify attempt $i failed; retrying in 90s"
+            sleep 90
+          done
+          exit 1
