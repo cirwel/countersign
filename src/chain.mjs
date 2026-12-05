@@ -57,6 +57,17 @@ const verifiedClients = new WeakMap();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The hash a Concordium node reports for a finalized (signed) transaction: SHA-256 of the full
+ * block item, including its one-byte block-item kind. `Transaction.getAccountTransactionHash`
+ * in @concordium/web-sdk 12.0.3 hashes without that byte, so its result never matches the node
+ * (found on the first live witness run, 5 Dec 2026). Used for crash-recovery state recorded
+ * before broadcast, so it must be the hash the node will know the transaction by.
+ */
+export function blockItemHashHex(finalizedTx) {
+    return crypto.createHash('sha256').update(Transaction.serializeBlockItem(finalizedTx)).digest('hex');
+}
+
 /** Compares two Base58Check Concordium account addresses canonically, treating aliases of the same account as equal. */
 export function isSameAccount(a, b) {
     if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -472,13 +483,16 @@ async function signSendWait(builder, who, nodeClient, pollOpts = {}) {
     }
     const tx = builder.addMetadata({ sender: who.sender, nonce: txNonce }).build();
     const signed = await Transaction.signAndFinalize(tx, who.signer);
-    const txHash = Buffer.from(Transaction.getAccountTransactionHash(signed)).toString('hex');
+    const txHash = blockItemHashHex(signed);
     const expiryEpochSeconds = Number(signed.header?.expiry?.expiryEpochSeconds ?? 0);
     if (onSigned) {
         await onSigned({ txHash, expiryEpochSeconds, signed });
     }
     const hash = await c.sendTransaction(signed);
     console.log('submitted tx:', hash.toString());
+    if (hash.toString() !== txHash) {
+        console.warn(`warning: node hash ${hash.toString()} differs from the locally recorded ${txHash}`);
+    }
     return waitForFinalizedPolling(c, hash, waitOpts);
 }
 
@@ -1059,15 +1073,18 @@ export async function validateAndSponsorSetMetadata({
     };
     const sponsored = await Transaction.sponsor(cleanSignable, signerObj);
     const finalized = Transaction.finalize(sponsored);
-    const txHash = Buffer.from(Transaction.getAccountTransactionHash(finalized)).toString('hex');
+    const txHash = blockItemHashHex(finalized);
 
     const { onSigned, ...waitOpts } = pollOpts ?? {};
     if (onSigned) {
         await onSigned({ txHash, expiryEpochSeconds: Number(txExpiry), finalized });
     }
     const sentHash = await c.sendTransaction(finalized);
+    if (sentHash && sentHash.toString() !== txHash) {
+        console.warn(`warning: node hash ${sentHash.toString()} differs from the locally recorded ${txHash}`);
+    }
     const finalizedRes = await waitForFinalizedPolling(c, sentHash ?? txHash, waitOpts);
-    return { hash: finalizedRes.hash, summary: finalizedRes.summary, txHash };
+    return { hash: finalizedRes.hash, summary: finalizedRes.summary, txHash: sentHash ? sentHash.toString() : txHash };
 }
 
 /**

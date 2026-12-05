@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { AccountAddress, ReturnValue, Transaction, TransactionHash, buildBasicAccountSigner } from '@concordium/web-sdk';
-import { TESTNET_GENESIS } from '../src/chain.mjs';
+import { TESTNET_GENESIS, blockItemHashHex } from '../src/chain.mjs';
 import {
     buildCheckpointStreamSql,
     fetchCheckpointsAfter,
@@ -358,7 +358,7 @@ function createMutableMockNode({
             throw err;
         },
         async sendTransaction(signed) {
-            const hashHex = Buffer.from(Transaction.getAccountTransactionHash(signed)).toString('hex');
+            const hashHex = blockItemHashHex(signed);
             const sender = signed.header.sender.address;
             const entry = { hashHex, payload: signed.payload, sender };
             state.submitted.push(entry);

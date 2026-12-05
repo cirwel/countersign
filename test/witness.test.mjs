@@ -28,6 +28,7 @@ import {
     ANCHOR_KEY,
     TESTNET_GENESIS,
     WITNESS_KEY,
+    blockItemHashHex,
     buildSignedSponsoredSetMetadata,
     configureNode,
     extractWitnessState,
@@ -604,7 +605,7 @@ function createWitnessMockNode({
                 const custom = await onSendTransaction(finalized);
                 if (custom !== undefined) return custom;
             }
-            const hash = Buffer.from(Transaction.getAccountTransactionHash(finalized)).toString('hex');
+            const hash = blockItemHashHex(finalized);
             const sender = finalized.header.sender.address;
             const pType = finalized.payload.type;
             if (pType === AccountTransactionType.RegisterData) {
@@ -1057,7 +1058,7 @@ test('Witness HTTP service enforces testnet startup, body/header limits, pre-pay
     const paidSigHdr = encodeX402Header({
         x402Version: 2,
         accepted: prHdr.accepts[0],
-        payload: { txHash: anchored.paymentResponse ? node.submitted.find((t) => t.payload.type === AccountTransactionType.TransferWithMemo && t.payload.toAddress.address === WITNESS_1) ? Buffer.from(Transaction.getAccountTransactionHash(node.submitted.find((t) => t.payload.type === AccountTransactionType.TransferWithMemo))).toString('hex') : '' : '' },
+        payload: { txHash: anchored.paymentResponse ? node.submitted.find((t) => t.payload.type === AccountTransactionType.TransferWithMemo && t.payload.toAddress.address === WITNESS_1) ? blockItemHashHex(node.submitted.find((t) => t.payload.type === AccountTransactionType.TransferWithMemo)) : '' : '' },
     });
     const cachedRetry = await requestWitnessAnchor({
         witnessUrl: srv.url,
