@@ -490,7 +490,7 @@ async function signSendWait(builder, who, nodeClient, pollOpts = {}) {
     }
     const hash = await c.sendTransaction(signed);
     console.log('submitted tx:', hash.toString());
-    if (hash.toString() !== txHash) {
+    if (hash.toString().toLowerCase() !== txHash) {
         console.warn(`warning: node hash ${hash.toString()} differs from the locally recorded ${txHash}`);
     }
     return waitForFinalizedPolling(c, hash, waitOpts);
@@ -1080,7 +1080,7 @@ export async function validateAndSponsorSetMetadata({
         await onSigned({ txHash, expiryEpochSeconds: Number(txExpiry), finalized });
     }
     const sentHash = await c.sendTransaction(finalized);
-    if (sentHash && sentHash.toString() !== txHash) {
+    if (sentHash && sentHash.toString().toLowerCase() !== txHash) {
         console.warn(`warning: node hash ${sentHash.toString()} differs from the locally recorded ${txHash}`);
     }
     const finalizedRes = await waitForFinalizedPolling(c, sentHash ?? txHash, waitOpts);

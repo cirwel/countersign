@@ -8,6 +8,7 @@ import { AccountAddress, ReturnValue, TransactionHash } from '@concordium/web-sd
 import {
     TESTNET_GENESIS,
     assertTestnet,
+    blockItemHashHex,
     configureNode,
     createGrpcClient,
     createRpcPool,
@@ -221,7 +222,6 @@ function createMockNode({
         return fn();
     };
 
-    let submitSeq = 0;
 
     const nodeObj = {
         timeForHeight,
@@ -353,8 +353,7 @@ function createMockNode({
             }, hHex);
         },
         async sendTransaction(signed) {
-            submitSeq += 1;
-            const hashHex = txHashFor(`submitted-${submitSeq}`);
+            const hashHex = blockItemHashHex(signed);
             const entry = { hashHex, payload: signed.payload, sender: signed.header.sender.address };
             this.submitted.push(entry);
             if (onSendTransaction) await onSendTransaction(entry, this);
