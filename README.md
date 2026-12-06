@@ -31,6 +31,46 @@ Anchors so far:
 
 The registry entry's `countersign.anchor` metadata always names the latest one, and each anchor names the one before it. Later anchors are not listed here; `verify` finds them.
 
+### A second agent, anchored through a paid witness
+
+Watcher's anchors were all written by the owner account. To run the witness path for real, I registered a second agent on 5 December 2026: Auditor, a small script ([`agents/auditor/auditor.py`](agents/auditor/auditor.py)) that runs `verify` on Watcher's trail, checks the result in to UNITARES as one line, and waits five minutes before the next run (`--interval 300`). Its own record is then anchored by `watch` through a witness, which charges 1 testnet CCD per anchor over x402 and pays the fee for the owner's pointer update.
+
+| | |
+|---|---|
+| Registry entry | CIS-8004 `<12802,0>` on testnet, token `1796` |
+| Badge | `JyP9TxorShMiXz3szFcsW` ([check it](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9TxorShMiXz3szFcsW)) |
+| Agent Card | [`agent-card/auditor.json`](agent-card/auditor.json) |
+| UNITARES agent | `7fa580ba-6968-4baa-a9c0-79ec01970334` |
+| Record | [`trail/auditor.jsonl`](trail/auditor.jsonl) |
+| Witness account | `3N5B9S9XTcrEXehZcKGiU8KKdrYK9innyEwahRbTRe2DnCTBRS` |
+| Registration | [`4152963e…`](https://ccdexplorer.io/testnet/transaction/4152963e619007a8ddb890d4c788c411f5cd21240f61f2ea4972fb4f91c68fc2) |
+| Witness authorized (`set-witness`) | [`1b9bad07…`](https://ccdexplorer.io/testnet/transaction/1b9bad079ed239fec4a1bbd941e302b6b03565eb66fa1d71f6e1bde92002cd89) |
+
+Each anchor took three transactions. The owner paid the witness with `transferWithMemo`, the memo binding the payment to the exact records being anchored. The witness then wrote the anchor from its own account. Last came the pointer update: the owner signed it as a Protocol 10 sponsored transaction, and the witness co-signed and paid its fee. The owner paid nothing for that last step.
+
+| Records | x402 payment (owner → witness) | Anchor (sent by witness) | Pointer update (fee paid by witness) |
+|---|---|---|---|
+| 1..3 | [`71b50367…`](https://ccdexplorer.io/testnet/transaction/71b50367c66cc1a4c9894864186b6cc62b0227ccda0c16ca84d4f0cf9d209f8a) | [`38abaf0e…`](https://ccdexplorer.io/testnet/transaction/38abaf0e2cb9676dd322e7cc983793b0b08bbd0fefec7c7168d185ce9aae3cc3) | [`1c5caf95…`](https://ccdexplorer.io/testnet/transaction/1c5caf957aee70198224d069a8a71e8731bbf9e70e343e458f5f95ec30eeeed0) |
+| 1..9 | [`552643df…`](https://ccdexplorer.io/testnet/transaction/552643df1d725f0dee59693db12510a7d81909c173b897076871e7a306696cff) | [`4761a76e…`](https://ccdexplorer.io/testnet/transaction/4761a76e0385f82f1a3bb2332a17a551941836fd8b65c1174aed7164af9483af) | [`66114793…`](https://ccdexplorer.io/testnet/transaction/661147934b4d2395dd154808e1f99978c0011e200326d3104cfa69112be1201e) |
+| 1..15 | [`f85fb1a3…`](https://ccdexplorer.io/testnet/transaction/f85fb1a3e55e3338566cd79d5fe40d478a2e6c1c242e727f55a0173f13c694e4) | [`b108e26d…`](https://ccdexplorer.io/testnet/transaction/b108e26de3d6105d3279b31c336921e22d309ff6adf80b46124a58677f7c2a99) | [`4758a854…`](https://ccdexplorer.io/testnet/transaction/4758a8544b9c04b908c9afda3a045ef32ed530fdf387892515e8bb43f453c643) |
+| 1..21 | [`bcfe06ff…`](https://ccdexplorer.io/testnet/transaction/bcfe06ff622bf75116acd1fd2527c6b80330a0a8a6fc6ac07cf186af418b1e41) | [`cba484d6…`](https://ccdexplorer.io/testnet/transaction/cba484d67d7f59772ebea3373565d4e3e16b18c9a752b4bff34894ec4fb3f27c) | [`3460372c…`](https://ccdexplorer.io/testnet/transaction/3460372c3330f2495adf355b9cc812577140d27dfa4869112b4152c935b3d91d) |
+| 1..27 | [`57f01c55…`](https://ccdexplorer.io/testnet/transaction/57f01c553b97cd56778635f14bb42f4ce746bf656ad53bd86eb76ff35005c7eb) | [`036baf57…`](https://ccdexplorer.io/testnet/transaction/036baf57fb2390528a71a9ab6ad7da094e948e1694d77a60fea98e86bfa1c596) | [`792c0535…`](https://ccdexplorer.io/testnet/transaction/792c0535178098c755311270bcd73f75895c44efb6db2141fcda9a660d25ce19) |
+
+On every pointer update the owner is the sender and pays nothing; the witness paid about 24.8 testnet CCD per update (2,358 energy; 2,348 for the first). For the three anchors `watch` completed without interruption (1..9, 1..15, 1..21), the time from the check-in that triggered the anchor (its `recorded_at`) to the witness recording the pointer update as finalized (its ledger timestamp) was 112, 155 and 156 seconds. The first anchor (1..3) was a manual `anchor` run. The last (1..27) took 52 minutes: the public node answered both `watch` and the witness with HTTP 429 for most of that time, and three times the owner's signed pointer update expired before the witness could check it. `watch` dropped each expired transaction and signed a new one, as its crash-recovery state is meant to. Record 28, written after the last anchor, is not covered.
+
+Check it with the witness requirement on:
+
+```sh
+node src/cli.mjs verify --badge JyP9TxorShMiXz3szFcsW --trail trail/auditor.jsonl --require-witness
+```
+
+What this run does not show, plainly:
+
+- **The witness is not independent.** I run it, on the same machine as the agent, listening on localhost. It has its own key and its own testnet account, so the chain shows two different signers, but one person controls both. A real deployment needs a witness run by someone else.
+- **Auditor is new.** Its record starts on 5 December 2026, the day of this run. It is a demonstration agent, not one with a working history.
+- **Some of Auditor's check-ins say NOT VERIFIED.** 11 of the first 28 report `5 pass, 1 fail, 0 anchors checked`. When I re-ran `verify` while the public testnet node was rate-limiting this machine, the same check failed the same way: the history scan, with `Received HTTP status code 429`. Auditor did not record why a check failed at the time, so those 11 lines cannot prove the cause on their own. It now records the first failing check. Ten of those lines fall within records 1..27, so their hashes are committed on chain and removing or editing them would fail `verify`; the eleventh is record 28, not yet anchored.
+- **The first live run found a bug.** Countersign was recording the wrong transaction hash for crash recovery: the SDK helper it used leaves out the block-item kind byte that the node includes. The hashes printed for the first payment and the first pointer update were wrong; the transactions themselves were fine. The table above lists the real ones. The fix and a test against the SDK's independent serialization path are in this repository, and neither `watch` nor the witness logged a hash mismatch for any transaction sent after the fix.
+
 ## Verify it yourself
 
 Needs Node 20 or later. No keys, no account.
@@ -110,7 +150,7 @@ node src/cli.mjs witness --witness-keyfile /path/to/witness-key.json --ledger /p
 ## Path to production
 
 - **Anchoring on a schedule, from the server.** UNITARES already emits an immutable event for each recorded checkpoint. A subscriber on that stream can anchor every N records or every hour, which shrinks the window in which a record could be changed unseen.
-- **Someone else holds the pen.** The weakness above is that the operator anchors their own agent's record. The fix is a witness: a separately owned service that checks the agent's badge and writes the anchor, paid per anchor over x402 with the transaction fee sponsored so the agent's account needs no CCD of its own.
+- **Someone else holds the pen.** The weakness above is that the operator anchors their own agent's record. The fix is a witness: a separately owned service that checks the agent's badge and writes the anchor, paid per anchor over x402 with the transaction fee sponsored so the agent's account needs no CCD of its own. That service is built and has run on testnet for Auditor (above); what is missing is a witness operator who is not me.
 - **A real owner.** On mainnet the registry entry's account comes from an identity provider that has verified a person or company, which is what gives the badge its meaning.
 - **Portable records.** A trail file plus its anchors can be checked long after the server that produced it is gone.
 

@@ -8,6 +8,7 @@ import { AccountAddress, ReturnValue, TransactionHash } from '@concordium/web-sd
 import {
     TESTNET_GENESIS,
     assertTestnet,
+    blockItemHashHex,
     configureNode,
     createGrpcClient,
     createRpcPool,
@@ -221,7 +222,6 @@ function createMockNode({
         return fn();
     };
 
-    let submitSeq = 0;
 
     const nodeObj = {
         timeForHeight,
@@ -353,8 +353,7 @@ function createMockNode({
             }, hHex);
         },
         async sendTransaction(signed) {
-            submitSeq += 1;
-            const hashHex = txHashFor(`submitted-${submitSeq}`);
+            const hashHex = blockItemHashHex(signed);
             const entry = { hashHex, payload: signed.payload, sender: signed.header.sender.address };
             this.submitted.push(entry);
             if (onSendTransaction) await onSendTransaction(entry, this);
@@ -1570,4 +1569,27 @@ test('withRpcRetry preserves Date.now epoch-based deadlineMs default when no cus
         /temporary failure/,
     );
     assert.equal(calls, 1, 'already-expired Date.now() deadlineMs must stop before retrying');
+});
+
+test('createRpcPool rides out seven consecutive 429s by default, and gives up on the eighth', async () => {
+    const pool = createRpcPool(2, { baseDelayMs: 1 });
+    let calls = 0;
+    const res = await pool.run(async () => {
+        calls += 1;
+        if (calls <= 7) throw new Error('Received HTTP status code 429');
+        return 'ok';
+    });
+    assert.equal(res, 'ok');
+    assert.equal(calls, 8);
+
+    let failing = 0;
+    await assert.rejects(
+        () =>
+            pool.run(async () => {
+                failing += 1;
+                throw new Error('Received HTTP status code 429');
+            }),
+        /429/,
+    );
+    assert.equal(failing, 8, 'one try plus seven retries, then the error surfaces');
 });
