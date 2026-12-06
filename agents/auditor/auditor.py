@@ -20,6 +20,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -37,8 +38,11 @@ TRAIL = REPO / "trail/watcher.jsonl"
 def save_state(d: dict) -> None:
     STATE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=2))
-    os.chmod(tmp, 0o600)
+    tmp.unlink(missing_ok=True)
+    # Created 0600, so the continuity token is never readable by others, even briefly.
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(json.dumps(d, indent=2))
     os.replace(tmp, STATE)
 
 
@@ -49,10 +53,14 @@ def load_state() -> dict:
 def run_verify() -> str:
     """Runs verify on Watcher's trail and returns a one-line summary."""
     t0 = time.monotonic()
-    p = subprocess.run(
-        ["node", "src/cli.mjs", "verify", "--badge", BADGE, "--trail", str(TRAIL)],
-        cwd=REPO, capture_output=True, text=True, timeout=300,
-    )
+    try:
+        p = subprocess.run(
+            ["node", "src/cli.mjs", "verify", "--badge", BADGE, "--trail", str(TRAIL)],
+            cwd=REPO, capture_output=True, text=True, timeout=300,
+        )
+    except subprocess.TimeoutExpired:
+        # Still a check-in: a verifier that hangs is worth recording, and retrying forever records nothing.
+        return "Auditor: verify Watcher (token 1315) did not finish within 300s; no verdict. [testnet node]"
     secs = time.monotonic() - t0
     out = p.stdout + p.stderr
     passes = len(re.findall(r"^PASS\b", out, re.M))
@@ -65,7 +73,7 @@ def run_verify() -> str:
     why = f" First failure: {first_fail.group(1).strip()[:160]}" if first_fail else ""
     return (
         f"Auditor: verify Watcher (token 1315) exit {p.returncode}: {head} "
-        f"[{passes} pass, {fails} fail, {anchors} anchors checked, {secs:.0f}s, testnet node]{why}"
+        f"[{passes} pass, {fails} fail, {anchors} anchors matched, {secs:.0f}s, testnet node]{why}"
     )
 
 
@@ -85,6 +93,8 @@ async def mint() -> None:
 
 
 async def run(interval: int, count: int) -> None:
+    if shutil.which("node") is None:
+        sys.exit("node is not on PATH; Auditor needs it to run verify")
     st = load_state()
     if not st.get("uuid"):
         sys.exit("run `mint` first")
@@ -99,7 +109,7 @@ async def run(interval: int, count: int) -> None:
                           continuity_token=ir.continuity_token or st.get("continuity_token"))
                 save_state(st)
                 while done < count:
-                    text = run_verify()
+                    text = await asyncio.to_thread(run_verify)
                     res = await c.checkin(text, complexity=0.1, epistemic_class="agent_report")
                     done += 1
                     print(time.strftime("%H:%M:%SZ", time.gmtime()), done, getattr(res, "verdict", "?"), text, flush=True)
