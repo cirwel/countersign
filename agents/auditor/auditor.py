@@ -60,9 +60,12 @@ def run_verify() -> str:
     anchors = len(re.findall(r"^PASS\s+records 1\.\.\d+ match", out, re.M))
     verdict = re.search(r"^(VERIFIED: .*|NOT VERIFIED.*|FAILED.*)$", out, re.M)
     head = verdict.group(1) if verdict else f"verify exited {p.returncode} with no verdict line"
+    # Name the first failing check, so a node outage is not read as a tampered record.
+    first_fail = re.search(r"^FAIL\b\s*(.*)$", out, re.M)
+    why = f" First failure: {first_fail.group(1).strip()[:160]}" if first_fail else ""
     return (
         f"Auditor: verify Watcher (token 1315) exit {p.returncode}: {head} "
-        f"[{passes} pass, {fails} fail, {anchors} anchors checked, {secs:.0f}s, testnet node]"
+        f"[{passes} pass, {fails} fail, {anchors} anchors checked, {secs:.0f}s, testnet node]{why}"
     )
 
 
