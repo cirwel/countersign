@@ -159,7 +159,9 @@ export function createRpcPool(concurrency = 5, retryOpts = {}) {
         cooldownUntil = Math.max(cooldownUntil, Date.now() + delay);
         await sleep(delay);
     };
-    const run = (fn) => limit(() => withRpcRetry(fn, { onBackoff, ...retryOpts }));
+    // Seven retries (about two minutes of backoff, shared by the whole pool) by default: the public
+    // testnet node rate-limits a long history scan for longer than the four-retry default rides out.
+    const run = (fn) => limit(() => withRpcRetry(fn, { onBackoff, maxRetries: 7, ...retryOpts }));
     run.limit = limit;
     run.run = run;
     run.map = (items, fn) => Promise.all(items.map((item, i) => run(() => fn(item, i))));
